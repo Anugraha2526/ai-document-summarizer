@@ -44,8 +44,26 @@ class SummarizeDocumentJob implements ShouldQueue
         ]);
 
         try {
+            // Delete old chunks if any (e.g. on re-run)
+            $this->document->chunks()->delete();
+
             // 2. Call the Gemini API via our service class
             $summary = $geminiService->summarize($this->document->body);
+
+            // Split the summary content into word chunks to stream
+            $words = preg_split('/\s+/u', $summary);
+            $chunkSize = 6; // 6 words per chunks
+            $chunks = array_chunk($words, $chunkSize);
+
+            foreach ($chunks as $index => $chunkWords) {
+                \App\Models\DocumentChunk::create([
+                    'document_id' => $this->document->id,
+                    'chunk_text'  => implode(' ', $chunkWords) . ' ',
+                    'sequence'    => $index + 1,
+                ]);
+                // Simulate generation speed so SSE client gets a smooth stream
+                usleep(150000); 
+            }
 
             // 3. Dispatch success event
             SummarizationFinished::dispatch($this->document, $summary, false);

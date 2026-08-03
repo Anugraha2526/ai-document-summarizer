@@ -148,4 +148,83 @@ class DocumentController extends Controller
         // The response body is intentionally empty.
         return response()->json(null, 204);
     }
+
+    /**
+     * STREAM SUMMARY — GET /api/documents/{document}/summary/stream
+     * Server-Sent Events (SSE) streaming endpoint.
+     */
+    public function streamSummary(Document $document)
+    {
+        // Authorize using DocumentPolicy (same permission as viewing the document)
+        $this->authorize('view', $document);
+
+        return response()->stream(function () use ($document) {
+            $lastSentSequence = 0;
+
+            // SSE standard requires printing event data with "data: <content>\n\n"
+            while (true) {
+                // If client disconnects (close tab / browser stops pulling), abort loop to save memory
+                if (connection_aborted()) {
+                    break;
+                }
+
+                // Fetch latest state from PostgreSQL database
+                $document->refresh();
+
+                // Retrieve new chunks that have been generated since last stream loop
+                $chunks = $document->chunks()
+                    ->where('sequence', '>', $lastSentSequence)
+                    ->orderBy('sequence')
+                    ->get();
+
+                foreach ($chunks as $chunk) {
+                    echo "data: " . json_encode([
+                        'status' => 'processing',
+                        'chunk'  => $chunk->chunk_text,
+                    ]) . "\n\n";
+
+                    $lastSentSequence = $chunk->sequence;
+                }
+
+                // If document is fully finalized
+                if ($document->status === 'completed') {
+                    echo "data: " . json_encode([
+                        'status'  => 'completed',
+                        'summary' => $document->summary,
+                    ]) . "\n\n";
+                    break;
+                }
+
+                // If job failed with an error
+                if ($document->status === 'failed') {
+                    echo "data: " . json_encode([
+                        'status' => 'failed',
+                        'error'  => $document->error,
+                    ]) . "\n\n";
+                    break;
+                }
+
+                // Send heartbeat check if no chunks were printed this run
+                if ($chunks->isEmpty()) {
+                    echo "data: " . json_encode([
+                        'status' => $document->status,
+                    ]) . "\n\n";
+                }
+
+                // Flush buffers immediately to send data over the wire without buffering
+                if (ob_get_level() > 0) {
+                    ob_flush();
+                }
+                flush();
+
+                // Poll every 1 second
+                sleep(1);
+            }
+        }, 200, [
+            'Content-Type'      => 'text/event-stream',
+            'Cache-Control'     => 'no-cache',
+            'Connection'        => 'keep-alive',
+            'X-Accel-Buffering' => 'no', // Tells Nginx not to buffer this response
+        ]);
+    }
 }

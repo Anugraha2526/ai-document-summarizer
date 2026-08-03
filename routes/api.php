@@ -39,5 +39,6 @@ Route::middleware('auth:sanctum')->group(function () {
     // DELETE /api/documents/{id}      → delete document (returns 204)
     Route::apiResource('documents', DocumentController::class);
 
-    // GET /api/documents/{document}/summary/stream → SSE stream (added in Commit 11)
+    // GET /api/documents/{document}/summary/stream → SSE stream
+    Route::get('/documents/{document}/summary/stream', [DocumentController::class, 'streamSummary']);
 });
