@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreDocumentRequest;
 use App\Http\Requests\UpdateDocumentRequest;
+use App\Jobs\SummarizeDocumentJob;
 use App\Models\Document;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
@@ -71,8 +72,8 @@ class DocumentController extends Controller
             'status'  => 'pending',
         ]);
 
-        // SummarizeDocumentJob::dispatch() will be added in Commit 10.
-        // For now, document is created and sits in 'pending' state.
+        // Dispatch the background summarization job
+        SummarizeDocumentJob::dispatch($document);
 
         return response()->json([
             'message'  => 'Document submitted. Summarization has been queued.',
@@ -119,7 +120,10 @@ class DocumentController extends Controller
 
         $document->save();
 
-        // SummarizeDocumentJob re-dispatch on body change will be added in Commit 10.
+        if ($bodyChanged) {
+            // Re-dispatch the background summarization job
+            SummarizeDocumentJob::dispatch($document);
+        }
 
         return response()->json([
             'message'  => $bodyChanged
