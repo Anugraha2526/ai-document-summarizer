@@ -1,63 +1,87 @@
-<<<<<<< HEAD
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# AI Document Summarizer Backend (Laravel 12 + PostgreSQL)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A robust backend REST API built using Laravel 12 and PostgreSQL to ingest documents, summarize them asynchronously using Google Gemini API (with a seamless local mock fallback), and stream the live status/chunks back to users via Server-Sent Events (SSE).
 
-## About Laravel
+---
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Technical Features
+- **Sanctum Authentication**: Secure registration, login, and token-based protection.
+- **Role-Based Access Control**: Admins can view/edit all records; users are restricted to their own.
+- **Asynchronous Execution**: Summarization tasks run in a background queue driver (`queue:work`) to keep HTTP responses under 20ms.
+- **SSE Typewriter Live Streaming**: Connects via `text/event-stream` to receive incremental generated chunks from the background worker.
+- **UUID Keys**: Documents use UUIDs as primary keys to secure public URLs against guessing.
+- **Mock Fallback**: Works out-of-the-box using simulated Gemini summaries if no `GEMINI_API_KEY` is provided in `.env`.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+---
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Setup Instructions
 
-## Learning Laravel
+### 1. Database & Environment Configuration
+Copy the template `.env` file:
+```bash
+copy .env.example .env
+```
+Ensure you have a PostgreSQL instance running locally. In `.env`, fill in your PostgreSQL credentials:
+```env
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_DATABASE=ai_summarizer
+DB_USERNAME=postgres
+DB_PASSWORD=your_password
+```
+*(Optional)* Add a Gemini API Key to enable real AI generation:
+```env
+GEMINI_API_KEY=AIzaSy...
+```
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+### 2. Install Project Dependencies
+Run composer to install all Laravel dependencies:
+```bash
+composer install
+```
+Generate the app key:
+```bash
+php artisan key:generate
+```
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### 3. Run Migrations & Seed Default Users
+Build the database tables and populate the default admin and user credentials:
+```bash
+php artisan migrate:fresh --seed
+```
+This registers the following standard test credentials:
+- **Administrator**: `admin@example.com` / `password` (has access to all documents)
+- **Normal User 1**: `user1@example.com` / `password`
+- **Normal User 2**: `user2@example.com` / `password`
 
-## Laravel Sponsors
+### 4. Start the Application Servers
+To test the flow, you must run both the API server and the background queue worker side-by-side:
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+* **API Server** (starts the site on `http://127.0.0.1:8000`):
+  ```bash
+  php artisan serve
+  ```
+* **Background Queue Worker** (listens for and executes summarization jobs):
+  ```bash
+  php artisan queue:work
+  ```
 
-### Premium Partners
+---
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+## API Endpoints List
 
-## Contributing
+### Authentication
+- `POST /api/auth/register` — Create a user. Accepts `name`, `email`, `password`, `password_confirmation`. Returns auth token. (201)
+- `POST /api/auth/login` — Login. Accepts `email`, `password`. Returns auth token. (200)
+- `POST /api/auth/logout` — Revokes current token. Requires Bearer Token. (200)
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### Document Management (Protected by Bearer Token)
+- `GET /api/documents` — Paginated list of documents. Filter by status using `?status=pending|processing|completed|failed`. Users see their own; Admins see all. (200)
+- `POST /api/documents` — Create document. Accepts `title`, `body` (validated ≤ 5000 words). Status is set to `pending` and job is queued. (202)
+- `GET /api/documents/{id}` — View single document details. (200)
+- `PATCH /api/documents/{id}` — Update document. Editing the `body` resets the summary to null and re-triggers background processing. (200)
+- `DELETE /api/documents/{id}` — Delete document. (204)
 
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
-=======
-# ai-document-summarizer
->>>>>>> 8012e651056fa6c6e2d1b36b761fa93b7bda4d53
+### Real-Time Streaming
+- `GET /api/documents/{id}/summary/stream` — Establishes a Server-Sent Events (SSE) connection (`text/event-stream`). Streams status modifications and chunk inputs in real-time as the background job processes them.
