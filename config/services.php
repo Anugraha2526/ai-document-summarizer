@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    // Gemini API — Google AI Studio
+    // Get your key at: https://aistudio.google.com/app/apikey
+    'gemini' => [
+        'key'   => env('GEMINI_API_KEY'),
+        // Using gemini-1.5-flash: fast, cheap, great for summarization tasks
+        'model' => env('GEMINI_MODEL', 'gemini-1.5-flash'),
+    ],
+
 ];
