@@ -30,7 +30,7 @@ class GeminiService
         // config('services.gemini.key') reads from config/services.php
         // which reads GEMINI_API_KEY from .env
         $this->apiKey = config('services.gemini.key', '');
-        $this->model  = config('services.gemini.model', 'gemini-1.5-flash');
+        $this->model  = config('services.gemini.model', 'gemini-2.5-flash');
     }
 
     /**
