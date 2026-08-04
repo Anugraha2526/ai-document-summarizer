@@ -63,17 +63,36 @@ class GeminiService
     {
         $url = str_replace('{model}', $this->model, self::API_URL);
 
-        // The prompt instructs Gemini how to behave.
-        // Being explicit about format gives more consistent, useful summaries.
-        $prompt = <<<PROMPT
-        You are a professional document summarizer. Read the following document carefully
-        and provide a concise, well-structured summary in 3-5 paragraphs.
-        Capture the main ideas, key points, and conclusions.
-        Write in clear, professional English.
+        // Adaptive prompt: tailor instructions based on document length.
+        // This prevents the model from over-explaining trivially short input.
+        $wordCount = str_word_count(strip_tags(trim($body)));
 
-        Document:
-        {$body}
-        PROMPT;
+        if ($wordCount <= 10) {
+            $prompt = <<<PROMPT
+Return a concise summary in 3 words or fewer.
+
+Text: {$body}
+PROMPT;
+        } elseif ($wordCount <= 50) {
+            $prompt = <<<PROMPT
+Summarize the following text in one short sentence.
+Keep it shorter than the original and do not add extra explanation.
+
+Text: {$body}
+PROMPT;
+        } else {
+            $prompt = <<<PROMPT
+Summarize the following document in 2-3 concise sentences.
+
+Rules:
+- Focus only on the main ideas actually present in the text.
+- Do not rewrite the document in a more formal style.
+- Do not add information that is not present in the text.
+- Keep the summary significantly shorter than the original.
+
+Document: {$body}
+PROMPT;
+        }
 
         // Http::withQueryParameters() appends ?key=... to the URL.
         // Http::post() sends a JSON body and returns a Response object.
